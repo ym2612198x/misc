@@ -15,17 +15,25 @@ function Get-GraphErrorHint {
 function Get-MailboxText {
     # Fetch a mailbox's messages (PLAIN TEXT bodies) from ALL folders —
     # top-level AND nested child folders — export to CSV for Search-CsvMail.
-    # Requires $tokens populated: Get-GraphTokens -Client Custom -ClientID 707fc315-4705-4e0b-8c00-37e0a0cad254
+    # Tokens: pass -Tokens $tokens (populated via Get-GraphTokens, e.g. with
+    # -Client Custom -ClientID 707fc315-4705-4e0b-8c00-37e0a0cad254 for Mail.Read.Shared)
+    # or rely on the session $tokens variable.
     param(
         [Parameter(Mandatory)]
         [string]$Mailbox,
+        [object[]]$Tokens,
         [string]$OutFile = ".\emails-text.csv",
         [int]$Top = 200
     )
 
+    # accept -Tokens like Get-Inbox does, fall back to the session $tokens variable
+    if (-not $Tokens -and $tokens) { $Tokens = $tokens }
+    if (-not $Tokens) { Write-Error "No tokens supplied — pass -Tokens `$tokens or authenticate first."; return }
+    $access_token = $Tokens.access_token
+
     $script:rows = @()
     $headers = @{
-        Authorization = "Bearer $($tokens.access_token)"
+        Authorization = "Bearer $access_token"
         Prefer        = 'outlook.body-content-type="Text"'
     }
 
