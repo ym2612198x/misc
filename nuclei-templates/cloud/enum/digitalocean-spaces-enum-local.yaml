@@ -1,0 +1,31 @@
+id: digitalocean-spaces-enum
+info:
+  name: DigitalOcean Spaces - Cloud Enumeration
+  author: initstring
+  severity: info
+  description: |
+    Searches for open and protected DigitalOcean Spaces buckets.
+  metadata:
+    max-request: 1
+  tags: cloud,enum,cloud-enum,digitalocean,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    redirects: false
+
+    threads: 10
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: "Open DigitalOcean Space"
+        dsl:
+          - "status_code == 200 && contains(body, 'ListBucketResult')"
+
+      - type: status
+        name: "Protected DigitalOcean Space"
+        status:
+          - 403

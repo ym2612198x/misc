@@ -1,0 +1,29 @@
+id: gcp-cloud-run-enum
+info:
+  name: GCP Cloud Run - Cloud Enumeration
+  author: initstring
+  severity: info
+  description: |
+    Searches for GCP Cloud Run services via subdomain enumeration.
+  metadata:
+    max-request: 1
+  tags: cloud,enum,cloud-enum,gcp,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    redirects: false
+
+    threads: 10
+
+    matchers:
+      - type: status
+        name: "Active GCP Cloud Run Service"
+        status:
+          - 200
+          - 301
+          - 302
+          - 403
+        condition: or

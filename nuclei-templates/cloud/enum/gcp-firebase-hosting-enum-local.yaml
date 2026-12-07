@@ -1,0 +1,29 @@
+id: gcp-firebase-hosting-enum
+info:
+  name: GCP Firebase Hosting (web.app) - Cloud Enumeration
+  author: initstring
+  severity: info
+  description: |
+    Searches for Firebase Hosting apps on the web.app domain.
+  metadata:
+    max-request: 1
+  tags: cloud,enum,cloud-enum,gcp,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    redirects: false
+
+    threads: 10
+
+    matchers:
+      - type: status
+        name: "Active Firebase Hosting App"
+        status:
+          - 200
+          - 301
+          - 302
+          - 403
+        condition: or

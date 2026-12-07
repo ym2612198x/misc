@@ -1,0 +1,29 @@
+id: github-pages-enum
+info:
+  name: GitHub Pages - Cloud Enumeration
+  author: initstring
+  severity: info
+  description: |
+    Searches for GitHub Pages sites via subdomain enumeration.
+  metadata:
+    max-request: 1
+  tags: cloud,enum,cloud-enum,github,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    redirects: false
+
+    threads: 10
+
+    matchers:
+      - type: status
+        name: "Active GitHub Pages Site"
+        status:
+          - 200
+          - 301
+          - 302
+          - 403
+        condition: or

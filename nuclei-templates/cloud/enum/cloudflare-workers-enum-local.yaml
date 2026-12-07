@@ -1,0 +1,29 @@
+id: cloudflare-workers-enum
+info:
+  name: Cloudflare Workers - Cloud Enumeration
+  author: initstring
+  severity: info
+  description: |
+    Searches for Cloudflare Workers via subdomain enumeration.
+  metadata:
+    max-request: 1
+  tags: cloud,enum,cloud-enum,cloudflare,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    redirects: false
+
+    threads: 10
+
+    matchers:
+      - type: status
+        name: "Active Cloudflare Worker"
+        status:
+          - 200
+          - 301
+          - 302
+          - 403
+        condition: or

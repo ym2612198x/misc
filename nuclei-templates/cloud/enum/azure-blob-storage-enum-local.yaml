@@ -1,0 +1,54 @@
+id: azure-blob-storage-enum
+info:
+  name: Azure Blob Storage - Cloud Enumeration
+  author: initstring
+  severity: info
+  description: |
+    Searches for Azure Blob Storage accounts. A 200 or 400 response indicates
+    the account exists. A 404 indicates the account does not exist.
+  metadata:
+    verified: true
+    max-request: 2
+  tags: cloud,enum,cloud-enum,azure,discovery
+flow: |
+  if (http(1)) {
+    http(2);
+  }
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/?restype=account"
+    redirects: false
+    matchers-condition: or
+    matchers:
+      - type: status
+        name: account-exists
+        status:
+          - 200
+          - 400
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/?restype=account&comp=list"
+    redirects: false
+    matchers:
+      - type: status
+        name: public-containers-found
+        status:
+          - 200
+    extractors:
+      - type: regex
+        name: public-containers
+        regex:
+          - "<Name>([^<]+)</Name>"
+        group: 1
+      - type: regex
+        name: blob-endpoint
+        regex:
+          - "<Url>([^<]+)</Url>"
+        group: 1
+      - type: regex
+        name: error-code
+        regex:
+          - "<Code>([^<]+)</Code>"
+        group: 1

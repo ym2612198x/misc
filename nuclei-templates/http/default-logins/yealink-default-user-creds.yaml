@@ -1,0 +1,60 @@
+id: yealink-default-creds
+info:
+  name: Yealink Phone User Default Credentials
+  author: ym
+  severity: medium
+
+headless:
+  - steps:
+      - action: navigate
+        args:
+          url: "{{BaseURL}}"
+
+      - action: waitidle
+
+      - action: waitvisible
+        args:
+          selector: "#idUsername"
+
+      - action: text
+        args:
+          selector: "#idUsername"
+          value: "user"
+
+      - action: waitvisible
+        args:
+          selector: "#idPassword"
+
+      - action: text
+        args:
+          selector: "#idPassword"
+          value: "user"
+
+      - action: waitvisible
+        args:
+          selector: "#idLogin"
+
+      - action: sleep
+        args:
+          duration: 1
+
+      - action: click
+        args:
+          selector: "#idLogin"
+
+      - action: sleep
+        args:
+          duration: 3
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "Logout"
+
+      - type: word
+        part: body
+        words:
+          - "Username or password is wrong"
+        negative: true

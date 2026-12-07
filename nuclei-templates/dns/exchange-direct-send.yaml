@@ -1,0 +1,29 @@
+id: exchange-direct-send-candidate
+
+info:
+  name: Exchange Online Direct Send Candidate
+  author: pentest
+  severity: medium
+  description: |
+    Domain uses Exchange Online (MX points to mail.protection.outlook.com) and
+    has no enforced DMARC policy (p=none or missing). This combination makes
+    the domain a candidate for Microsoft Direct Send abuse and exact domain
+    spoofing via unauthenticated relay.
+  tags: dns,smtp,exchange,dmarc,email,spoofing
+
+dns:
+  - name: "{{FQDN}}"
+    type: MX
+    matchers:
+      - type: regex
+        part: answer
+        regex:
+          - "mail\\.protection\\.outlook\\.com"
+
+    extractors:
+      - type: regex
+        name: tenant
+        part: answer
+        group: 1
+        regex:
+          - "IN\tMX\t\\d+ (\\S+\\.mail\\.protection\\.outlook\\.com)"

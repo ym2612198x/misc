@@ -1,0 +1,29 @@
+id: netlify-enum
+info:
+  name: Netlify - Cloud Enumeration
+  author: initstring
+  severity: info
+  description: |
+    Searches for Netlify sites via subdomain enumeration.
+  metadata:
+    max-request: 1
+  tags: cloud,enum,cloud-enum,netlify,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    redirects: false
+
+    threads: 10
+
+    matchers:
+      - type: status
+        name: "Active Netlify Site"
+        status:
+          - 200
+          - 301
+          - 302
+          - 403
+        condition: or

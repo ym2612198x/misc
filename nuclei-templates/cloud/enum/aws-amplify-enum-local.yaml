@@ -1,0 +1,29 @@
+id: aws-amplify-enum
+info:
+  name: AWS Amplify - Cloud Enumeration
+  author: initstring
+  severity: info
+  description: |
+    Searches for AWS Amplify applications via subdomain enumeration.
+  metadata:
+    max-request: 1
+  tags: cloud,enum,cloud-enum,aws,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    redirects: false
+
+    threads: 10
+
+    matchers:
+      - type: status
+        name: "Active AWS Amplify App"
+        status:
+          - 200
+          - 301
+          - 302
+          - 403
+        condition: or

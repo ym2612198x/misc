@@ -1,0 +1,17 @@
+id: http-ntlm-authenticate-header
+info:
+  name: NTLM/Negotiate Authentication Detection
+  author: me
+  severity: info
+  description: |
+    Detects responses containing a WWW-Authenticate header indicating NTLM or Negotiate auth.
+  tags: network,generic,headers,windows,discovery,ntlm
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+    matchers:
+      - type: regex
+        part: header
+        regex:
+          - "(?i)www-authenticate: (negotiate|ntlm)"

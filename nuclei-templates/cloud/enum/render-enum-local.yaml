@@ -1,0 +1,29 @@
+id: render-enum
+info:
+  name: Render - Cloud Enumeration
+  author: initstring
+  severity: info
+  description: |
+    Searches for Render services via subdomain enumeration.
+  metadata:
+    max-request: 1
+  tags: cloud,enum,cloud-enum,render,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    redirects: false
+
+    threads: 10
+
+    matchers:
+      - type: status
+        name: "Active Render Service"
+        status:
+          - 200
+          - 301
+          - 302
+          - 403
+        condition: or

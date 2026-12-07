@@ -1,0 +1,29 @@
+id: vercel-enum
+info:
+  name: Vercel - Cloud Enumeration
+  author: initstring
+  severity: info
+  description: |
+    Searches for Vercel deployments via subdomain enumeration.
+  metadata:
+    max-request: 1
+  tags: cloud,enum,cloud-enum,vercel,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    redirects: false
+
+    threads: 10
+
+    matchers:
+      - type: status
+        name: "Active Vercel Deployment"
+        status:
+          - 200
+          - 301
+          - 302
+          - 403
+        condition: or

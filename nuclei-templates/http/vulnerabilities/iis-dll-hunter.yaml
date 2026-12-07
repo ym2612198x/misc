@@ -1,0 +1,63 @@
+id: iis-dll-hunter
+info:
+  name: DLL File Grabber - Detect
+  author: dls
+  severity: info
+  description: DLL File Detection
+  reference:
+    - https://swarm.ptsecurity.com/source-code-disclosure-in-asp-net-apps/
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N
+    cvss-score: 0
+    cwe-id: CWE-200
+  metadata:
+    max-request: 3
+  tags: config,exposure
+http:
+  - method: GET
+    path:
+      - '{{BaseURL}}/(S(x))/b/(S(x))in/{{FILENAME}}'
+      - '{{BaseURL}}/b/(S(x))in/{{FILENAME}}/(S(x))/'
+      - '{{BaseURL}}/(S(x))/b/(S(x))in/(S(x)){{FILENAME}}'
+    attack: clusterbomb
+    payloads:
+      FILENAME:
+        - "Newtonsoft.Json.dll"
+        - "Antlr3.Runtime.dll"
+        - "System.Net.Http.dll"
+        - "System.Web.Mvc.dll"
+        - "System.Web.Helpers.dll"
+        - "System.Web.Extensions.dll"
+        - "EntityFramework.dll"
+        - "Microsoft.AspNetCore.Http.dll"
+        - "WebGrease.dll"
+        - "System.Web.Http.dll"
+        - "App_global.asax.dll"
+        - "App_Web.dll"
+        - "Dapper.dll"
+        - "BouncyCastle.Crypto.dll"
+        - "Microsoft.Owin.dll"
+        - "Microsoft.Owin.Security.dll"
+        - "Microsoft.Owin.Security.Jwt.dll"
+        - "Microsoft.IdentityModel.Tokens.dll"
+        - "System.IdentityModel.Tokens.Jwt.dll"
+        - "Microsoft.AspNetCore.Authentication.JwtBearer.dll"
+        - "RestSharp.dll"
+        - "Stripe.dll"
+        - "Twilio.dll"
+        - "AWSSDK.Core.dll"
+        - "AWSSDK.S3.dll"
+        - "Microsoft.Azure.Storage.Blob.dll"
+        - "Google.Apis.dll"
+    max-size: 500
+    stop-at-first-match: true
+    matchers-condition: and
+    matchers:
+      - type: binary
+        binary:
+          - "4D5A90000300" # dll
+        condition: or
+        part: body
+      - type: status
+        status:
+          - 200

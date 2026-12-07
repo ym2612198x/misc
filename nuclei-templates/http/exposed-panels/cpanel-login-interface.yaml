@@ -1,0 +1,33 @@
+id: cpanel-login-panel
+
+info:
+  name: cPanel Login Panel - Detect
+  author: ym
+  severity: info
+  description: Detects exposed cPanel login interfaces.
+  tags: panel,cpanel,login,discovery
+
+http:
+  - method: GET
+    path:
+      - "https://{{Hostname}}:2096/"
+      - "https://{{Hostname}}:2087/"
+      - "https://{{Hostname}}:2083/"
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - copyright
+        case-insensitive: true
+
+      - type: word
+        part: body
+        words:
+          - cpanel
+        case-insensitive: true
