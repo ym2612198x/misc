@@ -1183,14 +1183,22 @@ function Audit-DynamicGroups {
         Write-Host -ForegroundColor yellow "[*] Using the provided access tokens."
     }
     else{
-        Write-Host -ForegroundColor cyan "[*] Authenticate now (yes/no)?"
-        if ((Read-Host).ToLower() -match '^y') {
+        Write-Host -ForegroundColor yellow "[*] First, you need to login."
+        Write-Host -ForegroundColor cyan "[*] Do you want to authenticate now (yes/no)?"
+        $answer = Read-Host
+        if ($answer.ToLower() -match '^y') {
             Write-Host -ForegroundColor yellow "[*] Running Get-GraphTokens now..."
             $tokens = Get-GraphTokens -ExternalCall
-        } else { return }
+        } else {
+            Write-Host -ForegroundColor yellow "[*] Quitting..."
+            return
+        }
     }
 
-    $headers = @{ "Authorization" = "Bearer $($tokens.access_token)"; "Content-Type" = "application/json" }
+    $headers = @{
+        "Authorization" = "Bearer $($tokens.access_token)"
+        "Content-Type"  = "application/json"
+    }
 
     function Invoke-Graph {
         param($Method, $Uri, $Body = $null)
@@ -1201,7 +1209,8 @@ function Audit-DynamicGroups {
             }
             catch {
                 if ($_.Exception.Response.StatusCode.value__ -match "429") {
-                    Start-Sleep -Seconds (5 * [Math]::Pow(2, $i)); continue
+                    Start-Sleep -Seconds (5 * [Math]::Pow(2, $i))
+                    continue
                 }
                 if ($i -eq 2) { throw }
                 Start-Sleep -Seconds 2
@@ -1227,7 +1236,10 @@ function Audit-DynamicGroups {
             if ($m.Groups[1].Value -notin $attrs) { $attrs += $m.Groups[1].Value }
         }
     }
-    if ($attrs.count -eq 0) { Write-Host -ForegroundColor yellow "[*] No user.* attributes in any rule."; return }
+    if ($attrs.count -eq 0) {
+        Write-Host -ForegroundColor yellow "[*] No user.* attributes in any rule."
+        return
+    }
 
     # ---- editability check per attribute ----
     $editable = @()
@@ -1257,19 +1269,21 @@ function Audit-DynamicGroups {
         }
     }
 
-    # ---- verdict per group ----
+    # ---- verdict: only groups whose rules reference user attributes ----
     $results = foreach ($g in $groups) {
         $ruleAttrs = [regex]::Matches($g.membershipRule, 'user\.([A-Za-z0-9]+)') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique
+        if (-not $ruleAttrs) { continue }
         [pscustomobject]@{
-            Group          = $g.displayName
-            GroupId        = $g.id
-            RuleState      = $g.membershipRuleProcessingState
-            Attributes     = ($ruleAttrs -join ', ')
-            AllEditable    = (($ruleAttrs | Where-Object { $_ -notin $editable }).count -eq 0)
+            Group      = $g.displayName
+            GroupId    = $g.id
+            RuleState  = $g.membershipRuleProcessingState
+            Attributes = ($ruleAttrs -join ', ')
+            Joinable   = (($ruleAttrs | Where-Object { $_ -notin $editable }).count -eq 0)
         }
     }
 
-    Write-Host -ForegroundColor Green ("[*] Joinable-in-principle groups:")
-    $results | Where-Object AllEditable | Format-Table -AutoSize
+    if (($results | Where-Object Joinable).count -eq 0) {
+        Write-Host -ForegroundColor yellow "[*] No groups can be self-joined - all rule attributes are admin-controlled."
+    }
     return $results
 }
