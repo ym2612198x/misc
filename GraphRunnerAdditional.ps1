@@ -1166,82 +1166,42 @@ function Get-AzureADUsersFull {
 function Audit-DynamicGroups {
     <#
         .SYNOPSIS
-            Audits dynamic groups for rules keyed on self-editable user attributes, and can attempt a self-join.
+            Checks whether dynamic group rule attributes are editable by the current user.
             Author: <your-name>
             License: MIT
-            Required Dependencies: None
-            Optional Dependencies: None
-
-        .DESCRIPTION
-            Phase 1 (default): enumerates dynamic groups, extracts user.* attributes from each
-            membershipRule, probes each attribute for self-editability (write -> readback -> restore),
-            and reports which groups could potentially be self-joined.
-
-            Phase 2 (-AttemptJoin): for groups whose rule attributes are writable AND supplied via
-            -AttributeValues, sets the values, polls membership until the join is detected or
-            -PollMinutes elapses, then restores the original attribute values.
-
-            All attribute changes are reverted. Only the signed-in user's own account is touched.
-
         .EXAMPLE
             C:\PS> Audit-DynamicGroups -Tokens $tokens
-            C:\PS> Audit-DynamicGroups -Tokens $tokens -AttemptJoin -AttributeValues @{ mobilePhone = "+61400000001" } -PollMinutes 15
     #>
 
     Param(
         [Parameter(Position = 0, Mandatory = $False)]
         [object[]]
-        $Tokens = "",
-
-        [Parameter(Mandatory = $False)]
-        [switch]$AttemptJoin,
-
-        [Parameter(Mandatory = $False)]
-        [hashtable]$AttributeValues = @{},
-
-        [Parameter(Mandatory = $False)]
-        [int]$PollMinutes = 10,
-
-        [Parameter(Mandatory = $False)]
-        [string[]]$SelfEditableFields = @('businessPhones','mobilePhone','mySite','otherMails','preferredLanguage','usageLocation')
+        $Tokens = ""
     )
 
     if($Tokens){
         Write-Host -ForegroundColor yellow "[*] Using the provided access tokens."
     }
     else{
-        Write-Host -ForegroundColor yellow "[*] First, you need to login."
-        Write-Host -ForegroundColor cyan "[*] Do you want to authenticate now (yes/no)?"
-        $answer = Read-Host
-        if ($answer.ToLower() -match '^y') {
+        Write-Host -ForegroundColor cyan "[*] Authenticate now (yes/no)?"
+        if ((Read-Host).ToLower() -match '^y') {
             Write-Host -ForegroundColor yellow "[*] Running Get-GraphTokens now..."
             $tokens = Get-GraphTokens -ExternalCall
-        } else {
-            Write-Host -ForegroundColor yellow "[*] Quitting..."
-            return
-        }
+        } else { return }
     }
 
-    $headers = @{
-        "Authorization" = "Bearer $($tokens.access_token)"
-        "Content-Type"  = "application/json"
-    }
+    $headers = @{ "Authorization" = "Bearer $($tokens.access_token)"; "Content-Type" = "application/json" }
 
     function Invoke-Graph {
         param($Method, $Uri, $Body = $null)
         for ($i = 0; $i -lt 3; $i++) {
             try {
-                if ($Body) {
-                    return Invoke-RestMethod -Uri $Uri -Headers $headers -Method $Method -Body ($Body | ConvertTo-Json -Depth 5)
-                }
+                if ($Body) { return Invoke-RestMethod -Uri $Uri -Headers $headers -Method $Method -Body ($Body | ConvertTo-Json -Depth 5) }
                 return Invoke-RestMethod -Uri $Uri -Headers $headers -Method $Method
             }
             catch {
                 if ($_.Exception.Response.StatusCode.value__ -match "429") {
-                    $delay = 5 * [Math]::Pow(2, $i)
-                    Write-Host -ForegroundColor red "[*] Throttled... sleeping $delay seconds"
-                    Start-Sleep -Seconds $delay
-                    continue
+                    Start-Sleep -Seconds (5 * [Math]::Pow(2, $i)); continue
                 }
                 if ($i -eq 2) { throw }
                 Start-Sleep -Seconds 2
@@ -1249,181 +1209,67 @@ function Audit-DynamicGroups {
         }
     }
 
-    function Get-GraphErrorDetail {
-        param($Exception)
-        try {
-            $stream = $Exception.Exception.Response.GetResponseStream()
-            $reader = New-Object System.IO.StreamReader($stream)
-            return ($reader.ReadToEnd() | ConvertFrom-Json).error.message
-        }
-        catch { return $Exception.Exception.Message.Split("`n")[0].Trim() }
-    }
-
-    # ---- Phase 0: gather dynamic groups ----
-    $graphApiEndpoint = "https://graph.microsoft.com/v1.0/groups`?`$select=id,displayName,isAssignableToRole,membershipRule,membershipRuleProcessingState"
-    $dynamicGroups = @()
-    Write-Host -ForegroundColor yellow "[*] Gathering groups and parsing membership rules..."
+    # ---- dynamic groups ----
+    $uri = "https://graph.microsoft.com/v1.0/groups`?`$select=id,displayName,membershipRule,membershipRuleProcessingState"
+    $groups = @()
     do {
-        try {
-            try { $response = Invoke-Graph -Method Get -Uri $graphApiEndpoint }
-            catch {
-                if ($_.Exception.Response.StatusCode.value__ -match "429") {
-                    Start-Sleep -Seconds 10
-                    continue
-                }
-                throw
-            }
-            $dynamicGroups += $response.value | Where-Object { $_.membershipRule }
-            if ($response.'@odata.nextLink') { $graphApiEndpoint = $response.'@odata.nextLink' } else { $graphApiEndpoint = $null }
-        }
-        catch {
-            Write-Host -ForegroundColor red "Error fetching groups: $_"
-            return
-        }
-    } while ($graphApiEndpoint)
+        $r = Invoke-Graph -Method Get -Uri $uri
+        $groups += $r.value | Where-Object { $_.membershipRule }
+        $uri = $r.'@odata.nextLink'
+    } while ($uri)
 
-    Write-Host -ForegroundColor Green ("[*] Found " + $dynamicGroups.count + " dynamic groups.")
-    if ($dynamicGroups.count -eq 0) { return }
+    Write-Host -ForegroundColor Green ("[*] Found " + $groups.count + " dynamic groups.")
 
-    foreach ($g in $dynamicGroups) {
-        $g | Add-Member -NotePropertyName ruleAttrs -NotePropertyValue (
-            ([regex]::Matches($g.membershipRule, 'user\.([A-Za-z0-9]+)\b') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
-        ) -Force
+    # ---- attributes referenced by rules ----
+    $attrs = @()
+    foreach ($g in $groups) {
+        foreach ($m in [regex]::Matches($g.membershipRule, 'user\.([A-Za-z0-9]+)')) {
+            if ($m.Groups[1].Value -notin $attrs) { $attrs += $m.Groups[1].Value }
+        }
     }
+    if ($attrs.count -eq 0) { Write-Host -ForegroundColor yellow "[*] No user.* attributes in any rule."; return }
 
-    # ---- Phase 1: probe self-editability of every referenced attribute ----
-    $allAttrs = $dynamicGroups.ruleAttrs | Sort-Object -Unique
-    $originals = @{}
-    $writable  = @()
-    Write-Host -ForegroundColor yellow ("[*] Probing $($allAttrs.count) unique rule attributes for self-editability...")
-
-    foreach ($attr in $allAttrs) {
+    # ---- editability check per attribute ----
+    $editable = @()
+    foreach ($attr in $attrs) {
         try {
-            $me = Invoke-Graph -Method Get -Uri "https://graph.microsoft.com/v1.0/me`?`$select=$attr"
-            $orig = $me.($attr)
-            $originals[$attr] = $orig
-
-            if ($orig -is [System.Collections.IEnumerable] -and $orig -isnot [string]) {
-                $probe = @("audit-probe-$(Get-Random)")
-            }
-            elseif ($null -ne $orig -and $orig -isnot [bool]) {
-                $probe = "1$orig"
-            }
-            elseif ($orig -is [bool]) {
-                $probe = -not $orig
-            }
-            else {
-                $probe = "audit-probe-$(Get-Random)"
-            }
+            $orig = (Invoke-Graph -Method Get -Uri "https://graph.microsoft.com/v1.0/me`?`$select=$attr").($attr)
+            $probe = if ($orig -is [System.Collections.IEnumerable] -and $orig -isnot [string]) { @("audit-probe-$(Get-Random)") }
+                     elseif ($null -ne $orig) { "1$orig" }
+                     else { "audit-probe-$(Get-Random)" }
 
             Invoke-Graph -Method Patch -Uri "https://graph.microsoft.com/v1.0/me" -Body @{ "$attr" = $probe }
             Start-Sleep -Seconds 3
             $check = (Invoke-Graph -Method Get -Uri "https://graph.microsoft.com/v1.0/me`?`$select=$attr").($attr)
 
             if ("$check" -eq "$probe") {
-                $writable += $attr
-                Write-Host -ForegroundColor Green "[+] $attr is self-editable"
-            }
-            else {
-                Write-Host -ForegroundColor red "[-] $attr is not self-editable (write accepted, value did not persist)"
+                $editable += $attr
+                Write-Host -ForegroundColor Green "[+] $attr is editable"
+            } else {
+                Write-Host -ForegroundColor red "[-] $attr is not editable"
             }
 
-            $restoreBody = if ($null -eq $orig) { @{ "$attr" = $null } } else { @{ "$attr" = $orig } }
-            try { Invoke-Graph -Method Patch -Uri "https://graph.microsoft.com/v1.0/me" -Body $restoreBody } catch {}
+            $restore = if ($null -eq $orig) { @{ "$attr" = $null } } else { @{ "$attr" = $orig } }
+            try { Invoke-Graph -Method Patch -Uri "https://graph.microsoft.com/v1.0/me" -Body $restore } catch {}
         }
         catch {
-            $detail = Get-GraphErrorDetail $_
-            Write-Host -ForegroundColor red "[-] $attr is not self-editable ($detail)"
-            if (-not $originals.ContainsKey($attr)) { $originals[$attr] = $null }
+            Write-Host -ForegroundColor red "[-] $attr is not editable"
         }
     }
 
-    # ---- UPN integrity check after probing ----
-    try {
-        $upnNow = (Invoke-Graph -Method Get -Uri "https://graph.microsoft.com/v1.0/me?`$select=userPrincipalName").userPrincipalName
-        if ($originals.ContainsKey('userPrincipalName') -and $upnNow -ne $originals['userPrincipalName']) {
-            Write-Host -ForegroundColor red "[!] UPN is '$upnNow' but original was '$($originals['userPrincipalName'])' - restoring..."
-            Invoke-Graph -Method Patch -Uri "https://graph.microsoft.com/v1.0/me" -Body @{ userPrincipalName = $originals['userPrincipalName'] }
-            Write-Host -ForegroundColor Green "[+] UPN restored"
-        }
-    }
-    catch {
-        Write-Host -ForegroundColor red "[!] Could not verify UPN integrity: $_"
-    }
-
-    # ---- Report ----
-    $results = foreach ($g in $dynamicGroups) {
-        $joinableAttrs = $g.ruleAttrs | Where-Object { $_ -in $writable }
-        [PSCustomObject]@{
-            "Group Name"            = $g.displayName
-            "Group ID"              = $g.id
-            "Is Assignable To Role" = $g.isAssignableToRole
-            "Rule State"            = $g.membershipRuleProcessingState
-            "Rule Attributes"       = ($g.ruleAttrs -join ', ')
-            "Writable Attributes"   = ($joinableAttrs -join ', ')
-            "Potentially Joinable"  = ($joinableAttrs.Count -gt 0 -and $g.membershipRuleProcessingState -eq 'On')
-            "MembershipRule"        = $g.membershipRule
+    # ---- verdict per group ----
+    $results = foreach ($g in $groups) {
+        $ruleAttrs = [regex]::Matches($g.membershipRule, 'user\.([A-Za-z0-9]+)') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique
+        [pscustomobject]@{
+            Group          = $g.displayName
+            GroupId        = $g.id
+            RuleState      = $g.membershipRuleProcessingState
+            Attributes     = ($ruleAttrs -join ', ')
+            AllEditable    = (($ruleAttrs | Where-Object { $_ -notin $editable }).count -eq 0)
         }
     }
 
-    $joinable = $results | Where-Object { $_."Potentially Joinable" }
-    Write-Host -ForegroundColor Green ("[*] " + $results.count + " dynamic groups audited; " + $joinable.count + " potentially joinable via self-edit.")
-
-    if (-not $AttemptJoin) {
-        Write-Host -ForegroundColor yellow "[*] Audit only. Re-run with -AttemptJoin -AttributeValues @{ attr = 'value' } to attempt a live self-join."
-        return $results
-    }
-
-    # ---- Phase 2: attempt join ----
-    $targets = $joinable | Where-Object {
-        $attrs = $_."Writable Attributes" -split ', ' | Where-Object { $_ }
-        ($attrs | Where-Object { $AttributeValues.ContainsKey($_) }).Count -gt 0
-    }
-    if ($targets.count -eq 0) {
-        Write-Host -ForegroundColor yellow "[*] No joinable groups had writable attributes supplied via -AttributeValues."
-        return $results
-    }
-
-    foreach ($t in $targets) {
-        $attrs = $t."Writable Attributes" -split ', ' | Where-Object { $AttributeValues.ContainsKey($_) }
-        foreach ($a in $attrs) {
-            Write-Host -ForegroundColor yellow "[*] Setting $a = $($AttributeValues[$a]) to satisfy rule for group '$($t."Group Name")'"
-            Invoke-Graph -Method Patch -Uri "https://graph.microsoft.com/v1.0/me" -Body @{ "$a" = $AttributeValues[$a] }
-        }
-    }
-
-    $targetIds = @($targets | ForEach-Object { $_."Group ID" })
-    $deadline  = (Get-Date).AddMinutes($PollMinutes)
-    $joined    = @()
-    Write-Host -ForegroundColor yellow "[*] Polling membership for up to $PollMinutes minutes..."
-    while ((Get-Date) -lt $deadline) {
-        Start-Sleep -Seconds 60
-        $member = Invoke-Graph -Method Post -Uri "https://graph.microsoft.com/v1.0/me/checkMemberGroups" -Body @{ groupIds = $targetIds }
-        $joined = @($member.value)
-        if ($joined.count -gt 0) { break }
-    }
-
-    if ($joined.count -gt 0) {
-        foreach ($gid in $joined) {
-            $g = $dynamicGroups | Where-Object id -eq $gid
-            Write-Host -ForegroundColor Green "[!] SELF-JOIN CONFIRMED: '$($g.displayName)' ($gid)"
-        }
-    }
-    else {
-        Write-Host -ForegroundColor yellow "[*] No membership detected within $PollMinutes minutes (dynamic group processing can lag)."
-    }
-
-    # ---- Phase 3: restore everything ----
-    foreach ($attr in $originals.Keys) {
-        try {
-            $restoreBody = if ($null -eq $originals[$attr]) { @{ "$attr" = $null } } else { @{ "$attr" = $originals[$attr] } }
-            Invoke-Graph -Method Patch -Uri "https://graph.microsoft.com/v1.0/me" -Body $restoreBody
-        }
-        catch {
-            Write-Host -ForegroundColor red "[!] Failed to restore $attr - restore manually"
-        }
-    }
-    Write-Host -ForegroundColor yellow "[*] Original attribute values restored."
-
+    Write-Host -ForegroundColor Green ("[*] Joinable-in-principle groups:")
+    $results | Where-Object AllEditable | Format-Table -AutoSize
     return $results
 }
