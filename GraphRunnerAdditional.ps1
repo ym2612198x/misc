@@ -1,31 +1,3 @@
-# GraphRunnerAdditional.ps1
-# Additional modules that ride on GraphRunner's framework (tokens, refresh, style).
-# Load AFTER GraphRunner.ps1:   . .\GraphRunner.ps1; . .\GraphRunnerAdditional.ps1
-#
-# Modules:
-#   Get-TeamsChannelIds -Tokens $tokens [-OutFile channels.csv]
-#       Lists every joined team with its channel names and channel IDs.
-#
-#   Get-TeamsMessages -Tokens $tokens [-GroupId <id>] [-OutFile teams-messages.csv]
-#       Pulls ALL messages from every chat and every channel of every joined team.
-#       With -GroupId, pulls messages from just that team's channels.
-#       Channel enumeration falls back: Graph v1.0 -> beta -> native Teams client API.
-#       CSV output: Type, Container, Channel, Timestamp, Sender, Message
-#       Auto-refreshes tokens mid-run like the built-in modules.
-#
-#   Get-DriveInventory -Tokens $tokens [-OutFile drive-inventory.csv]
-#       Lists every file you can access (OneDrive + joined groups + all visible sites).
-#
-#   Get-MailboxText -Tokens $tokens -Mailbox <mailbox> [-OutFile mailbox-text.csv]
-#       Dumps every folder/message (plain text bodies) from a mailbox to CSV.
-#
-#   Search-CsvMailbox -Path <csv> -Word <term> [-OutFile hits.csv]
-#       Searches the mailbox CSV for a term, every occurrence with context.
-#
-#   Get-AzureADUsersFull -Tokens $tokens [-OutFile AzureADUsersFull.csv]
-#       Dumps every user with the FULL beta user schema (all attributes),
-#       arrays flattened for CSV, union of all properties preserved.
-
 function Get-TeamsChannelIds {
     <#
         .SYNOPSIS
@@ -1158,7 +1130,7 @@ function Get-AzureADUsersFull {
         }
     }
 
-    $userlist | Export-Csv -Path $OutFile -NoTypeInformation -Encoding UTF8
+    $userlist | Export-Csv -Path $OutFile -Encoding UTF8
     if(!$GraphRun){
         Write-Host -ForegroundColor green ("[*] Full attribute data written to " + $OutFile)
     }
