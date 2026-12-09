@@ -19,36 +19,33 @@ http:
     path:
       - "{{BaseURL}}/?restype=account"
     redirects: false
-    matchers-condition: or
+    matchers-condition: and
     matchers:
       - type: status
-        name: account-exists
         status:
           - 200
           - 400
+      - type: word
+        part: header
+        words:
+          - "x-ms-request-id"
+        case-insensitive: true
 
   - method: GET
     path:
       - "{{BaseURL}}/?restype=account&comp=list"
     redirects: false
+    matchers-condition: and
     matchers:
       - type: status
-        name: public-containers-found
         status:
           - 200
-    extractors:
-      - type: regex
-        name: public-containers
-        regex:
-          - "<Name>([^<]+)</Name>"
-        group: 1
-      - type: regex
-        name: blob-endpoint
-        regex:
-          - "<Url>([^<]+)</Url>"
-        group: 1
-      - type: regex
-        name: error-code
-        regex:
-          - "<Code>([^<]+)</Code>"
-        group: 1
+      - type: word
+        part: header
+        words:
+          - "x-ms-request-id"
+        case-insensitive: true
+      - type: word
+        part: body
+        words:
+          - "<EnumerationResults>"
